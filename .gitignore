@@ -1,0 +1,17 @@
+*.rom
+*.ROM
+*.sna
+*.SNA
+*.z80
+*.Z80
+*.gfx
+*.GFX
+*.b0[0-3]
+*.B0[0-3]
+*.cfg
+*.CFG
+*.zip
+*.7z
+*.tar
+*.tar.gz
+.DS_Store

@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spec256 Studio</title>
+<style>
+  :root{
+    --bg:#0f1116; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a;
+    --ink:#e6e8ee; --dim:#8b93a5; --accent:#5aa9ff; --ok:#57d38c; --warn:#ff6b6b;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    display:flex;flex-direction:column;overflow:hidden}
+  header{display:flex;align-items:center;gap:10px;padding:9px 13px;
+    background:var(--panel);border-bottom:1px solid var(--line);flex:0 0 auto}
+  header h1{font-size:14px;margin:0;font-weight:650}
+  .grow{flex:1}
+  button,label.btn,select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);
+    border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer}
+  button:hover,label.btn:hover{border-color:#3a4150;background:#242936}
+  button.on{background:var(--accent);border-color:var(--accent);color:#04121f;font-weight:600}
+  button.run{background:var(--ok);border-color:var(--ok);color:#052012;font-weight:600}
+  button:disabled{opacity:.4;cursor:default}
+  input[type=file]{display:none}
+  main{flex:1;display:flex;min-height:0}
+  #side{width:272px;flex:0 0 auto;background:var(--panel);border-right:1px solid var(--line);
+    overflow-y:auto;padding:12px}
+  #stage{flex:1;overflow:auto;background:#0a0c10;display:flex;align-items:flex-start;
+    justify-content:center;padding:18px}
+  canvas{image-rendering:pixelated;display:block;box-shadow:0 0 0 1px var(--line)}
+  .sec{margin-bottom:15px}
+  .sec h2{font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:var(--dim);
+    margin:0 0 7px;font-weight:650}
+  .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  #pal{display:grid;grid-template-columns:repeat(16,1fr);gap:2px}
+  #pal div{aspect-ratio:1;cursor:pointer;border:1px solid transparent;border-radius:2px}
+  #pal div.sel{border-color:#fff}
+  .kv{display:flex;justify-content:space-between;font:11px/1.7 var(--mono);color:var(--dim)}
+  .kv b{color:var(--ink);font-weight:500}
+  footer{flex:0 0 auto;background:var(--panel);border-top:1px solid var(--line);
+    padding:6px 13px;font:11px/1.6 var(--mono);color:var(--dim);display:flex;gap:16px}
+  .drop{border:1px dashed var(--line);border-radius:8px;padding:12px;text-align:center;
+    color:var(--dim);font-size:12px}
+  .drop.hot{border-color:var(--accent);color:var(--accent)}
+  input[type=range]{width:100%}
+  .note{font-size:11px;color:var(--dim);line-height:1.5}
+  .swatch{width:22px;height:22px;border-radius:4px;border:1px solid var(--line)}
+  .err{color:var(--warn)} .ok{color:var(--ok)}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Spec256 Studio</h1>
+  <button id="bRun" class="run" disabled>▶ Run</button>
+  <button id="bStep" disabled>Step frame</button>
+  <span class="kv" style="min-width:110px"><b id="lFps">—</b></span>
+  <span class="grow"></span>
+  <label class="btn">.SNA<input type="file" id="fSna" accept=".sna,.SNA,.z80,.Z80"></label>
+  <label class="btn">.GFX<input type="file" id="fGfx" accept=".gfx,.GFX"></label>
+  <label class="btn">ROM<input type="file" id="fRom" accept=".rom,.ROM"></label>
+  <button id="bNew">Seed GFX</button>
+  <button id="bSave" disabled>Export .GFX</button>
+  <button id="bSaveSna" disabled>Export .SNA</button>
+</header>
+
+<main>
+  <aside id="side">
+
+    <div class="sec">
+      <h2>Files</h2>
+      <div id="drop" class="drop">Drop <b>.sna .z80 .gfx .rom</b> here</div>
+      <div class="kv"><span>ROM</span><b id="sRom">—</b></div>
+      <div class="kv"><span>SNA</span><b id="sSna">—</b></div>
+      <div class="kv"><span>GFX</span><b id="sGfx">—</b></div>
+    </div>
+
+    <div class="sec">
+      <h2>View</h2>
+      <div class="row">
+        <button id="vScreen" class="on">Screen</button>
+        <button id="vMem">Memory</button>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <button id="vColour" class="on">Colour</button>
+        <button id="vMono">Mono</button>
+      </div>
+      <div style="margin-top:8px">
+        <div class="kv"><span>Zoom</span><b id="lZoom">2x</b></div>
+        <div class="row" style="margin-bottom:5px">
+          <button id="z1">1x</button><button id="z2" class="on">2x</button>
+          <button id="z4">4x</button><button id="z8">8x</button>
+          <button id="z16">16x</button>
+        </div>
+        <input type="range" id="rZoom" min="1" max="16" value="2">
+      </div>
+      <div id="memCtl" style="display:none">
+        <div class="kv"><span>Tile</span><b id="lTile">8 x 8</b></div>
+        <div class="row">
+          <input type="range" id="rTW" min="1" max="8" value="1" style="flex:1" title="tile width in bytes">
+          <input type="range" id="rTH" min="1" max="32" value="8" style="flex:1" title="tile height in rows">
+        </div>
+        <div class="kv"><span>Columns</span><b id="lCols">32</b></div>
+        <input type="range" id="rCols" min="1" max="64" value="32">
+        <div class="row" style="margin-top:6px">
+          <button id="bZig">Zigzag</button><button id="bPairs">Pairs</button>
+        </div>
+        <div class="kv"><span>Address</span><b id="lAddr">$4000</b></div>
+        <input type="range" id="rAddr" min="0" max="65535" value="16384" step="1">
+        <div class="row">
+          <button id="aM8">-8</button><button id="aM1">-1</button>
+          <button id="aP1">+1</button><button id="aP8">+8</button>
+        </div>
+        <div class="note" style="margin-top:5px">
+          Sweep tile size until sprites snap into alignment — this is how you find
+          graphics whose layout you don't know.
+          <br><br>
+          <b>Zigzag</b> handles banks whose alternate rows run right-to-left.
+          <b>Pairs</b> handles interleaved mask/data bytes. Banks can begin at
+          odd addresses, so use -1/+1 for precise alignment.
+        </div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>Tool</h2>
+      <div class="row">
+        <button id="tPen" class="on">Pencil</button>
+        <button id="tFill">Fill</button>
+        <button id="tPick">Pick</button>
+      </div>
+      <div style="margin-top:8px">
+        <div class="kv"><span>Brush</span><b id="lBrush">1 px</b></div>
+        <input type="range" id="rBrush" min="1" max="8" value="1">
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="bUndo" disabled>Undo</button>
+        <button id="bRedo" disabled>Redo</button>
+      </div>
+      <label class="row" style="margin-top:8px;gap:6px;cursor:pointer">
+        <input type="checkbox" id="cInk" checked>
+        <span class="note">Only paint where the original has ink</span>
+      </label>
+    </div>
+
+    <div class="sec">
+      <h2>Palette</h2>
+      <div id="pal"></div>
+      <div class="row" style="margin-top:8px">
+        <div class="swatch" id="curSw"></div>
+        <span class="kv" style="flex:1"><b id="curIdx">15</b></span>
+        <input type="color" id="curCol">
+      </div>
+      <div class="row" style="margin-top:6px">
+        <label class="btn">Load .pal<input type="file" id="fPal" accept=".json,.pal"></label>
+        <button id="bPalSave">Save .pal</button>
+      </div>
+      <div class="note" style="margin-top:5px">
+        Approximate VGA palette — the true Spec256 one isn't in the GFX.
+        Redefine entries and save a <code>.pal</code>.
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>Keyboard</h2>
+      <div class="note">
+        Click the screen then type. Spectrum keys are forwarded to the running
+        snapshot. Painting is disabled while running.
+      </div>
+    </div>
+
+  </aside>
+
+  <div id="stage"><canvas id="cv" width="256" height="192"></canvas></div>
+</main>
+
+<footer>
+  <span id="fPos">—</span><span id="fAddr">—</span><span id="fIdx">—</span>
+  <span class="grow"></span><span id="fMsg"></span>
+</footer>
+
+<script src="z80.js"></script>
+<script src="machine.js"></script>
+<script>
+'use strict';
+/* Spec256 format, verified empirically from 39 matched SNA/GFX pairs:
+     GFX[i*8 + k] = 8-bit colour of pixel k in RAM byte i, k = bit no, LSB first
+   ROM0.GFX is the same, 8 * 16384, covering $0000-$3FFF. */
+const BASE=0x4000, RAM=49152, GFXLEN=RAM*8;
+const $=id=>document.getElementById(id);
+const cv=$('cv'), ctx=cv.getContext('2d',{willReadFrequently:true});
+
+const M = makeMachine();
+let haveRom=false, haveSna=false, running=false, rafId=0;
+let pal=defaultPalette(), sel=15;
+const ui={view:'screen',mode:'colour',tool:'pen',zoom:2,tw:1,th:8,cols:32,addr:BASE,brush:1,inkOnly:true,
+          zig:false,pairs:false};   // zig/pairs: see locate()
+
+/* ---------- palette ---------- */
+function defaultPalette(){
+  const p=[[0,0,0],[0,0,170],[0,170,0],[0,170,170],[170,0,0],[170,0,170],[170,85,0],[170,170,170],
+    [85,85,85],[85,85,255],[85,255,85],[85,255,255],[255,85,85],[255,85,255],[255,255,85],[255,255,255]];
+  for(let i=0;i<16;i++){const g=i*17;p.push([g,g,g]);}
+  while(p.length<256){const n=p.length-32;p.push([((n/36|0)%6)*51,((n/6|0)%6)*51,(n%6)*51]);}
+  return p;
+}
+const hx=n=>n.toString(16).padStart(2,'0');
+const css=c=>`rgb(${c[0]},${c[1]},${c[2]})`;
+function buildPal(){
+  flattenPal();                       // keep the fast-render palette in step
+  const e=$('pal'); e.innerHTML='';
+  pal.forEach((c,i)=>{const d=document.createElement('div');
+    d.style.background=css(c); d.title=i+' ($'+hx(i)+')';
+    if(i===sel)d.className='sel';
+    d.onclick=()=>{sel=i;buildPal();swatch();}; e.appendChild(d);});
+}
+function swatch(){
+  $('curSw').style.background=css(pal[sel]);
+  $('curIdx').textContent=sel+' ($'+hx(sel)+')';
+  $('curCol').value='#'+hx(pal[sel][0])+hx(pal[sel][1])+hx(pal[sel][2]);
+}
+$('curCol').oninput=e=>{const h=e.target.value;
+  pal[sel]=[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+  buildPal();swatch();draw();};
+
+/* ---------- addressing ---------- */
+const scrOff=(x,y)=>((y&0xC0)<<5)|((y&0x07)<<8)|((y&0x38)<<2)|(x>>3);
+// Map canvas pixel -> absolute address + bit, for both views.
+function locate(px,py){
+  if(ui.view==='screen'){
+    if(px<0||py<0||px>=256||py>=192) return null;
+    return {addr:BASE+scrOff(px,py), bit:7-(px&7)};
+  }
+  /* A straight left-to-right scan only suits simple tile banks. Some games
+     store alternate rows right-to-left or interleave mask/data byte pairs. */
+  const tpw=ui.tw*8;                             // tile pixel width
+  const g=geom(); if(px<0||py<0||px>=g.w||py>=g.h) return null;
+  const tx=(px/tpw)|0, ty=(py/ui.th)|0;
+  const ix=px%tpw, iy=py%ui.th;
+  const tile=ty*ui.cols+tx;
+  let col=ix>>3;                                 // byte column within the tile
+  if(ui.zig && (iy&1)) col=ui.tw-1-col;          // odd rows run the other way
+  let cell=iy*ui.tw+col;                         // cell index within the tile
+  if(ui.pairs) cell=cell*2+1;                    // colour rides on the data byte
+  const addr=ui.addr + tile*tileBytes() + cell;
+  if(addr<0||addr>0xFFFF) return null;
+  return {addr, bit:7-(ix&7)};
+}
+function tileBytes(){ return ui.tw*ui.th*(ui.pairs?2:1); }
+function geom(){
+  if(ui.view==='screen') return {w:256,h:192};
+  const rows=Math.min(40, Math.ceil((0x10000-ui.addr)/(tileBytes()*ui.cols)));
+  return {w:ui.cols*ui.tw*8, h:Math.max(1,rows)*ui.th};
+}
+
+/* ---------- undo ---------- */
+const undo=[],redo=[]; let stroke=null;
+const poke=(o,v)=>{ if(M.msh[o]===v)return; if(stroke&&!stroke.has(o))stroke.set(o,M.msh[o]); M.msh[o]=v; };
+function endStroke(){ if(stroke&&stroke.size){undo.push(stroke); if(undo.length>150)undo.shift(); redo.length=0;} stroke=null; su(); }
+function applyMap(m){const inv=new Map(); for(const[o,v]of m){inv.set(o,M.msh[o]);M.msh[o]=v;} return inv;}
+const su=()=>{$('bUndo').disabled=!undo.length;$('bRedo').disabled=!redo.length;};
+$('bUndo').onclick=()=>{if(undo.length){redo.push(applyMap(undo.pop()));su();draw();}};
+$('bRedo').onclick=()=>{if(redo.length){undo.push(applyMap(redo.pop()));su();draw();}};
+
+/* ---------- files ---------- */
+const msg=(t,c)=>{const e=$('fMsg');e.textContent=t;e.className=c||'';};
+function ready(){ $('bRun').disabled=!(haveRom&&haveSna); $('bStep').disabled=!(haveRom&&haveSna);
+                  $('bSave').disabled=!haveSna; $('bSaveSna').disabled=!haveSna; }
+function loadRom(b){ try{M.loadROM(b);haveRom=true;$('sRom').textContent=b.length+' B';msg('ROM loaded','ok');}
+                     catch(e){msg(e.message,'err');} ready(); draw(); }
+function loadSna(b){ try{
+                       if(b.length===131103){                   // 128K snapshot
+                         const i=M.loadSNA128(b);
+                         $('sSna').textContent=b.length+' B (128K, bank '+i.bankAtC000+')';
+                         msg('128K SNA — PC=$'+M.cpu.R.pc.toString(16).toUpperCase()+', ROM '+i.rom,'ok');
+                       } else {
+                         M.loadSNA(b); $('sSna').textContent=b.length+' B (48K)';
+                         msg('SNA loaded — PC=$'+M.cpu.R.pc.toString(16).toUpperCase(),'ok');
+                       }
+                       haveSna=true;
+                     }catch(e){msg(e.message,'err');} ready(); draw(); }
+function loadZ80f(b){ try{ const i=M.loadZ80(b); haveSna=true; $('sSna').textContent=b.length+' B (.z80 v'+i.version+')';
+                     msg('Z80 loaded — PC=$'+M.cpu.R.pc.toString(16).toUpperCase(),'ok'); }
+                     catch(e){ msg(e.message,'err'); } ready(); draw(); }
+function loadGfx(b){ try{ if(b.length===16384*8){ M.loadROMGFX(b); msg('ROM0.GFX loaded','ok'); }
+                          else { M.loadGFX(b); $('sGfx').textContent=b.length+' B'; msg('GFX loaded','ok'); } }
+                     catch(e){msg(e.message,'err');} draw(); }
+function seedGfx(){
+  for(let a=BASE;a<0x10000;a++){ const b=M.mem[a];
+    for(let k=0;k<8;k++) M.msh[a*8+k] = ((b>>k)&1)?15:0; }
+  $('sGfx').textContent=GFXLEN+' B (seeded)'; undo.length=redo.length=0; su(); draw();
+  msg('GFX seeded from mono','ok');
+}
+$('bNew').onclick=seedGfx;
+function readFile(f){
+  const n=f.name.toLowerCase(), r=new FileReader();
+  r.onload=()=>{ const b=new Uint8Array(r.result);
+    if(n.endsWith('.rom')) loadRom(b);
+    else if(n.endsWith('.sna')) loadSna(b);
+    else if(n.endsWith('.z80')) loadZ80f(b);
+    else if(n.endsWith('.gfx')) loadGfx(b);
+    else if(n.endsWith('.pal')||n.endsWith('.json')) loadPal(new TextDecoder().decode(b));
+    else msg('Unrecognised: '+f.name,'err'); };
+  r.readAsArrayBuffer(f);
+}
+for(const [id] of [['fSna'],['fGfx'],['fRom'],['fPal']])
+  $(id).onchange=e=>e.target.files[0]&&readFile(e.target.files[0]);
+const dz=$('drop');
+['dragenter','dragover'].forEach(v=>dz.addEventListener(v,e=>{e.preventDefault();dz.classList.add('hot')}));
+['dragleave','drop'].forEach(v=>dz.addEventListener(v,e=>{e.preventDefault();dz.classList.remove('hot')}));
+document.addEventListener('dragover',e=>e.preventDefault());
+document.addEventListener('drop',e=>{e.preventDefault();for(const f of e.dataTransfer.files)readFile(f);});
+
+function loadPal(t){ try{ const j=JSON.parse(t); const a=Array.isArray(j)?j:j.palette;
+  if(!Array.isArray(a)||a.length!==256) throw new Error('need 256 entries');
+  pal=a.map(c=>[c[0]|0,c[1]|0,c[2]|0]); buildPal(); swatch(); draw(); msg('Palette loaded','ok');
+} catch(e){ msg('Bad palette: '+e.message,'err'); } }
+
+async function saveBlob(b,name){
+  if(window.showSaveFilePicker){ try{ const h=await window.showSaveFilePicker({suggestedName:name});
+    const w=await h.createWritable(); await w.write(b); await w.close(); msg('Saved '+name,'ok'); return;
+  }catch(e){ if(e.name==='AbortError') return; } }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000); msg('Saved '+name,'ok');
+}
+$('bSave').onclick=()=>saveBlob(new Blob([M.gfxOut()],{type:'application/octet-stream'}),'output.gfx');
+// Snapshot the exact machine state — lets a live session be handed to any
+// other tool (jnext, Spectrum Analyser) or traced offline.
+$('bSaveSna').onclick=()=>{
+  try{ saveBlob(new Blob([M.saveSNA()],{type:'application/octet-stream'}),'state.sna'); }
+  catch(e){ msg('SNA export failed: '+e.message,'err'); }
+};
+$('bPalSave').onclick=()=>saveBlob(new Blob([JSON.stringify({palette:pal})],{type:'application/json'}),'spec256.pal');
+
+/* ---------- rendering ----------
+   The screen view is the hot path — it runs every frame while the game is
+   running, so it avoids per-pixel function calls and reuses one ImageData
+   and one flattened palette. The memory view is only redrawn on demand and
+   can afford the general locate() path.                                   */
+let imgCache=null, imgW=0, imgH=0;
+let palFlat=new Uint8Array(256*3);
+function flattenPal(){ for(let i=0;i<256;i++){ const c=pal[i];
+  palFlat[i*3]=c[0]; palFlat[i*3+1]=c[1]; palFlat[i*3+2]=c[2]; } }
+
+function drawScreenFast(d){
+  if(ui.mode==='mono'){
+    const mem=M.mem;
+    for(let y=0,p=0;y<192;y++) for(let x=0;x<256;x++){
+      const a=0x4000+scrOff(x,y), v=((mem[a]>>(7-(x&7)))&1)?230:16;
+      d[p++]=v; d[p++]=v; d[p++]=v; d[p++]=255;
+    }
+    return;
+  }
+  M.render(d,pal);
+}
+function drawMemory(d,g){
+  for(let y=0;y<g.h;y++)for(let x=0;x<g.w;x++){
+    const L=locate(x,y); const p=(y*g.w+x)*4;
+    if(!L){ d[p]=10;d[p+1]=12;d[p+2]=16;d[p+3]=255; continue; }
+    const lit=(M.mem[L.addr]>>L.bit)&1;
+    if(ui.mode==='mono'){ const v=lit?230:16; d[p]=d[p+1]=d[p+2]=v; d[p+3]=255; continue; }
+    const idx=M.msh[L.addr*8+L.bit];
+    const c = idx===0 ? (lit?[255,255,255]:[0,0,0]) : pal[idx];
+    d[p]=c[0];d[p+1]=c[1];d[p+2]=c[2];d[p+3]=255;
+  }
+}
+function draw(){
+  const g=geom();
+  if(cv.width!==g.w||cv.height!==g.h){cv.width=g.w;cv.height=g.h;imgCache=null;}
+  cv.style.width=(g.w*ui.zoom)+'px'; cv.style.height=(g.h*ui.zoom)+'px';
+  if(!imgCache||imgW!==g.w||imgH!==g.h){ imgCache=ctx.createImageData(g.w,g.h); imgW=g.w; imgH=g.h; }
+  const d=imgCache.data;
+  if(ui.view==='screen') drawScreenFast(d); else drawMemory(d,g);
+  ctx.putImageData(imgCache,0,0);
+}
+
+/* ---------- audio ----------
+   The machine renders one frame of beeper samples at a time, timestamped
+   against the CPU clock. We queue those frames and let a ScriptProcessor
+   drain them, so pitch stays correct even if the host drops frames. */
+let ac=null, node=null;
+const aq=[];                        // queue of Float32Array frames
+let aqRead=0;
+function audioStart(){
+  if(ac) { if(ac.state==='suspended') ac.resume(); return; }
+  try{
+    ac = new (window.AudioContext||window.webkitAudioContext)({sampleRate:M.SAMPLE_RATE});
+    node = ac.createScriptProcessor(1024,0,1);
+    node.onaudioprocess = e=>{
+      const out=e.outputBuffer.getChannelData(0);
+      for(let i=0;i<out.length;i++){
+        if(!aq.length){ out[i]=0; continue; }
+        out[i]=aq[0][aqRead++];
+        if(aqRead>=aq[0].length){ aq.shift(); aqRead=0; }
+      }
+    };
+    node.connect(ac.destination);
+  }catch(err){ msg('audio unavailable: '+err.message,'err'); }
+}
+function audioPush(){
+  if(!ac || aq.length>6) return;    // don't build latency if we're behind
+  aq.push(Float32Array.from(M.audio));
+}
+
+/* ---------- run loop ---------- */
+const FRAME_MS = 1000/50;             // the Spectrum runs at 50Hz, not at vsync
+let frames=0, fpsT=0, acc=0, lastT=0;
+function loop(t){
+  if(!running) return;
+  if(!lastT) lastT=t;
+  acc += t-lastT; lastT=t;
+  if(acc>200) acc=200;                // after a stall, don't try to catch up forever
+  let ran=0;
+  while(acc>=FRAME_MS && ran<4){ M.runFrame(); audioPush(); acc-=FRAME_MS; ran++; frames++; }
+  if(t-fpsT>500){ $('lFps').textContent=(frames*1000/(t-fpsT)).toFixed(0)+' fps'; frames=0; fpsT=t; }
+  if(ran && ui.view==='screen') draw();
+  rafId=requestAnimationFrame(loop);
+}
+function setRun(on){
+  running=on;
+  if(on) audioStart();
+  $('bRun').textContent = on?'❚❚ Pause':'▶ Run';
+  $('bRun').classList.toggle('run',!on);
+  if(on){ fpsT=performance.now(); frames=0; acc=0; lastT=0; rafId=requestAnimationFrame(loop); }
+  else { cancelAnimationFrame(rafId); $('lFps').textContent='paused'; aq.length=0; aqRead=0; draw(); }
+}
+$('bRun').onclick=()=>setRun(!running);
+$('bStep').onclick=()=>{ M.runFrame(); draw(); };
+
+/* ---------- input ---------- */
+const KEYMAP={ArrowUp:'q',ArrowDown:'a',ArrowLeft:'o',ArrowRight:'p',Shift:'Shift',Enter:'Enter',' ':' '};
+function toSpec(e){ return KEYMAP[e.key] || (e.key.length===1?e.key:null); }
+window.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT') return;
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();(e.shiftKey?$('bRedo'):$('bUndo')).click();return;}
+  const k=toSpec(e); if(k&&running){ M.key(k,true); e.preventDefault(); }
+  if(!running){
+    if(e.key==='m'){ $(ui.mode==='mono'?'vColour':'vMono').click(); }
+    if(e.key==='['){ sel=(sel+255)%256; buildPal(); swatch(); }
+    if(e.key===']'){ sel=(sel+1)%256; buildPal(); swatch(); }
+    // Nudge the memory address a byte at a time. Sprite banks sit at offsets a
+    // slider will not land on, and one byte out makes a bank look like noise.
+    if(ui.view==='memory'){
+      const step = e.shiftKey ? 8 : 1;
+      if(e.key==='ArrowLeft' ){ setAddr(ui.addr-step); e.preventDefault(); }
+      if(e.key==='ArrowRight'){ setAddr(ui.addr+step); e.preventDefault(); }
+      if(e.key==='ArrowUp'   ){ setAddr(ui.addr-tileBytes()*ui.cols); e.preventDefault(); }
+      if(e.key==='ArrowDown' ){ setAddr(ui.addr+tileBytes()*ui.cols); e.preventDefault(); }
+    }
+  }
+});
+window.addEventListener('keyup',e=>{ const k=toSpec(e); if(k) M.key(k,false); });
+window.addEventListener('blur',()=>M.keysUp());
+
+/* ---------- painting ---------- */
+function paintAt(px,py){
+  const r=ui.brush-1;
+  for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+    const L=locate(px+dx,py+dy); if(!L||L.addr<BASE) continue;
+    if(ui.inkOnly && !((M.mem[L.addr]>>L.bit)&1)) continue;
+    poke(L.addr*8+L.bit, sel);
+  }
+}
+function fillAt(px,py){
+  const s=locate(px,py); if(!s||s.addr<BASE) return;
+  const tgt=M.msh[s.addr*8+s.bit]; if(tgt===sel) return;
+  const g=geom(), seen=new Uint8Array(g.w*g.h), st=[[px,py]];
+  while(st.length){
+    const [x,y]=st.pop(); if(x<0||y<0||x>=g.w||y>=g.h) continue;
+    const k=y*g.w+x; if(seen[k])continue; seen[k]=1;
+    const L=locate(x,y); if(!L||L.addr<BASE) continue;
+    if(M.msh[L.addr*8+L.bit]!==tgt) continue;
+    if(ui.inkOnly && !((M.mem[L.addr]>>L.bit)&1)) continue;
+    poke(L.addr*8+L.bit,sel); st.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]);
+  }
+}
+const evPix=e=>{const r=cv.getBoundingClientRect();
+  return [Math.floor((e.clientX-r.left)/ui.zoom),Math.floor((e.clientY-r.top)/ui.zoom)];};
+let painting=false;
+cv.addEventListener('mousedown',e=>{
+  if(running){ msg('Pause to paint','err'); return; }
+  const [x,y]=evPix(e), L=locate(x,y); if(!L) return;
+  if(ui.tool==='pick'){ sel=M.msh[L.addr*8+L.bit]; buildPal(); swatch(); return; }
+  painting=true; stroke=new Map();
+  (ui.tool==='fill'?fillAt:paintAt)(x,y); draw();
+});
+cv.addEventListener('mousemove',e=>{
+  const [x,y]=evPix(e), L=locate(x,y);
+  if(L){ $('fPos').textContent=`x ${x} y ${y}`;
+    $('fAddr').textContent='$'+L.addr.toString(16).toUpperCase().padStart(4,'0')+' bit '+L.bit;
+    $('fIdx').textContent='idx '+M.msh[L.addr*8+L.bit]; }
+  if(painting&&ui.tool==='pen'){ paintAt(x,y); draw(); }
+});
+window.addEventListener('mouseup',()=>{ if(painting){painting=false;endStroke();} });
+
+/* ---------- controls ---------- */
+function pick(list,key){ list.forEach(([id,v])=>{ $(id).onclick=()=>{
+  ui[key]=v; list.forEach(([i2])=>$(i2).classList.remove('on')); $(id).classList.add('on');
+  if(key==='view') $('memCtl').style.display = v==='memory'?'':'none';
+  draw(); }; }); }
+pick([['vScreen','screen'],['vMem','memory']],'view');
+pick([['vColour','colour'],['vMono','mono']],'mode');
+pick([['tPen','pen'],['tFill','fill'],['tPick','pick']],'tool');
+const ZOOMS=['z1','z2','z4','z8','z16'];
+function setZoom(z){ ui.zoom=z; $('lZoom').textContent=z+'x'; $('rZoom').value=z;
+  // id.slice(1), not id[1] — the latter reads a single char and turns z16 into 1
+  for(const id of ZOOMS) $(id).classList.toggle('on', +id.slice(1)===z);
+  draw(); }
+$('rZoom').oninput=e=>setZoom(+e.target.value);
+for(const id of ZOOMS) $(id).onclick=()=>setZoom(+id.slice(1));
+$('rBrush').oninput=e=>{ui.brush=+e.target.value;$('lBrush').textContent=ui.brush+' px';};
+$('rTW').oninput=e=>{ui.tw=+e.target.value;$('lTile').textContent=(ui.tw*8)+' x '+ui.th;draw();};
+$('rTH').oninput=e=>{ui.th=+e.target.value;$('lTile').textContent=(ui.tw*8)+' x '+ui.th;draw();};
+$('rCols').oninput=e=>{ui.cols=+e.target.value;$('lCols').textContent=ui.cols;draw();};
+function setAddr(v){
+  ui.addr=Math.max(0,Math.min(0xFFFF,v));
+  $('rAddr').value=ui.addr;
+  $('lAddr').textContent='$'+ui.addr.toString(16).toUpperCase().padStart(4,'0');
+  draw();
+}
+$('rAddr').oninput=e=>setAddr(+e.target.value);
+// Sprite banks sit at odd offsets ($DC02, $C650), which a coarse slider cannot
+// hit, so nudging by single bytes is how you actually land on one.
+$('aM8').onclick=()=>setAddr(ui.addr-8);
+$('aM1').onclick=()=>setAddr(ui.addr-1);
+$('aP1').onclick=()=>setAddr(ui.addr+1);
+$('aP8').onclick=()=>setAddr(ui.addr+8);
+function toggle(id,key){ $(id).onclick=()=>{ ui[key]=!ui[key];
+  $(id).classList.toggle('on',ui[key]); draw(); }; }
+toggle('bZig','zig');
+toggle('bPairs','pairs');
+$('cInk').onchange=e=>ui.inkOnly=e.target.checked;
+
+/* ---------- initial state ---------------------------------------------- */
+(function(){
+  buildPal(); swatch(); draw();
+  msg('Drop your legally obtained ROM and snapshot to begin');
+})();
+</script>
+</body>
+</html>
