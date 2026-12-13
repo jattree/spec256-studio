@@ -1,5 +1,7 @@
 # Spec256 Studio
 
+[![Support JonOverDoesIt on Ko-fi](https://img.shields.io/badge/Support%20JonOverDoesIt-Ko--fi-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/jonoverdoesit)
+
 An experimental, browser-based editor for inspecting and painting ZX Spectrum
 Spec256 colour-shadow files.
 
